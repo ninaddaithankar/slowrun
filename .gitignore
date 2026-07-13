@@ -1,2 +1,5 @@
 fineweb_data/
 wandb/
+__pycache__/
+.vscode/
+logs/

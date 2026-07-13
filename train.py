@@ -31,8 +31,8 @@ import tiktoken
 # =============================================================================
 
 parser = argparse.ArgumentParser(description="Train GPT model")
-parser.add_argument("--device-batch-size", type=int, default=4)
-parser.add_argument("--num-epochs", type=int, default=12)
+parser.add_argument("--device-batch-size", type=int, default=8)
+parser.add_argument("--num-epochs", type=int, default=120)
 parser.add_argument("--patience", type=int, default=-1)
 parser.add_argument("--run", type=str, default=None)
 parser.add_argument("--scalar-lr", type=float, default=0.5)
@@ -703,6 +703,11 @@ else:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 device_type = device.type
+if device_type == "cuda" and _fa3 is None:
+    # cuDNN SDPA backend + torch.compile produces malformed kernels for the
+    # explicit attn_mask used by windowed attention (short layers in
+    # WINDOW_PATTERN); fall back to the flash/mem-efficient SDPA backends.
+    torch.backends.cuda.enable_cudnn_sdp(False)
 autocast_ctx = torch.amp.autocast(device_type=device_type, dtype=torch.bfloat16) if device_type == "cuda" else nullcontext()
 synchronize = torch.cuda.synchronize if device_type == "cuda" else lambda: None
 get_max_memory = torch.cuda.max_memory_allocated if device_type == "cuda" else lambda: 0
@@ -712,6 +717,7 @@ gpu_peak_flops = float('inf')
 if device_type == "cuda":
     gpu_name = torch.cuda.get_device_name(0).lower()
     if "h100" in gpu_name: gpu_peak_flops = 989e12
+    elif "gh200" in gpu_name: gpu_peak_flops = 989e12
     elif "a100" in gpu_name: gpu_peak_flops = 312e12
     elif "4090" in gpu_name: gpu_peak_flops = 165.2e12
 
